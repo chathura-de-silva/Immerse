@@ -12,8 +12,10 @@ import {
   isLegitimatePhotoPost,
   isCarouselPost,
   getEstimatedSlideCount,
+  getActiveCarouselIndex,
   isFeedContext
 } from '../utils/dom-helpers.js';
+import { mergeSlides, countSlides } from '../utils/slide-collector.js';
 
 /**
  * Resolves a unique persistent identifier for an Instagram post tile.
@@ -109,29 +111,17 @@ export class GallerySequencer {
       // Locate existing entry by DOM node, post ID, or slide URL overlap
       let existing = this.posts.find(p => p.id === postId || p.tile === tile);
       if (!existing && firstUrl) {
-        existing = this.posts.find(p => p.slides.some(s => s.url === firstUrl));
+        existing = this.posts.find(p => p.slides.some(s => s && s.url === firstUrl));
       }
 
-      const uniqueSlides = existing ? [...existing.slides] : [];
-      const seenUrls = new Set(uniqueSlides.map(s => s.url));
+      // May be sparse: carousel slides keep their real position (see mergeSlides)
+      const uniqueSlides = existing ? existing.slides.slice() : [];
+      mergeSlides(uniqueSlides, postImages, tile);
 
-      for (const imgEl of postImages) {
-        const url = getHighestResolutionUrl(imgEl);
-        if (url && !seenUrls.has(url)) {
-          seenUrls.add(url);
-          uniqueSlides.push({
-            url,
-            width: imgEl.naturalWidth || 1080,
-            height: imgEl.naturalHeight || 1080,
-            element: imgEl
-          });
-        }
-      }
-
-      if (uniqueSlides.length === 0) continue;
+      if (countSlides(uniqueSlides) === 0) continue;
 
       const isFeed = isFeedContext(tile);
-      const isCarousel = isFeed && ((existing && existing.isCarousel) || uniqueSlides.length > 1 || isCarouselPost(tile));
+      const isCarousel = isFeed && ((existing && existing.isCarousel) || countSlides(uniqueSlides) > 1 || isCarouselPost(tile));
       const estCount = isFeed ? getEstimatedSlideCount(tile) : 1;
       const totalSlides = isFeed ? Math.max(existing?.totalSlides || 0, estCount, uniqueSlides.length) : 1;
 
@@ -171,7 +161,7 @@ export class GallerySequencer {
   appendSlide(post, slide) {
     if (!post || !slide || !slide.url) return post;
     if (!isFeedContext(post.tile)) return post;
-    if (!post.slides.some(s => s.url === slide.url)) {
+    if (!post.slides.some(s => s && s.url === slide.url)) {
       post.slides.push(slide);
       post.isCarousel = true;
       post.totalSlides = Math.max(post.totalSlides || 0, post.slides.length);
@@ -182,14 +172,37 @@ export class GallerySequencer {
 
   /**
    * Finds the post index and slide index for a clicked image.
+   * For feed carousels the slide is the one the native carousel is currently showing,
+   * since the user may have swiped past the image the hover button was attached to.
    *
    * @param {HTMLImageElement} targetImg
+   * @param {HTMLElement} [container] The clicked post tile, used when the image has been
+   *   unmounted (Instagram recycles carousel slides the user swiped past).
    * @returns {{postIndex: number, slideIndex: number}}
    */
-  findLocation(targetImg) {
-    if (!targetImg || this.posts.length === 0) {
+  findLocation(targetImg, container) {
+    const location = this._findImageLocation(targetImg) || this._findContainerLocation(container);
+    if (!location) {
       return { postIndex: 0, slideIndex: 0 };
     }
+
+    const post = this.posts[location.postIndex];
+    if (post && post.isCarousel && isFeedContext(post.tile)) {
+      const activeIndex = getActiveCarouselIndex(post.tile);
+      if (activeIndex >= 0) {
+        location.slideIndex = activeIndex;
+      }
+    }
+
+    return location;
+  }
+
+  /**
+   * @param {HTMLImageElement} targetImg
+   * @returns {{postIndex: number, slideIndex: number}|null}
+   */
+  _findImageLocation(targetImg) {
+    if (!targetImg || this.posts.length === 0) return null;
 
     const targetSrc = targetImg.currentSrc || targetImg.src || '';
 
@@ -197,6 +210,7 @@ export class GallerySequencer {
       const post = this.posts[pIdx];
       for (let sIdx = 0; sIdx < post.slides.length; sIdx++) {
         const slide = post.slides[sIdx];
+        if (!slide) continue;
         if (slide.element === targetImg || (targetSrc && slide.url.includes(targetSrc))) {
           return { postIndex: pIdx, slideIndex: sIdx };
         }
@@ -209,7 +223,17 @@ export class GallerySequencer {
       return { postIndex: foundTileIdx, slideIndex: 0 };
     }
 
-    return { postIndex: 0, slideIndex: 0 };
+    return null;
+  }
+
+  /**
+   * @param {HTMLElement} [container]
+   * @returns {{postIndex: number, slideIndex: number}|null}
+   */
+  _findContainerLocation(container) {
+    if (!container) return null;
+    const postIndex = this.posts.findIndex(p => p.tile === container);
+    return postIndex !== -1 ? { postIndex, slideIndex: 0 } : null;
   }
 
   get length() {

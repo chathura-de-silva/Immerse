@@ -284,6 +284,25 @@
     }
     return null;
   }
+  function getCarouselSlideIndex(img, postContainer) {
+    const li = img && img.closest ? img.closest("li") : null;
+    if (!li || !li.parentElement || li.parentElement.tagName !== "UL") return -1;
+    if (postContainer && postContainer.contains && !postContainer.contains(li)) return -1;
+    const transform = li.style && li.style.transform || "";
+    const match = transform.match(/translateX\((-?\d+(?:\.\d+)?)px\)/);
+    const width = li.offsetWidth || 0;
+    if (!match || width < 50) return -1;
+    return Math.round(parseFloat(match[1]) / width);
+  }
+  function findCarouselDots(postContainer) {
+    if (!postContainer || !postContainer.querySelector) return [];
+    const active = postContainer.querySelector('[aria-current="step"]');
+    if (!active || !active.parentElement) return [];
+    return Array.from(active.parentElement.children);
+  }
+  function getActiveCarouselIndex(postContainer) {
+    return findCarouselDots(postContainer).findIndex((dot) => dot.getAttribute && dot.getAttribute("aria-current") === "step");
+  }
   function isFeedContext(element) {
     if (typeof window === "undefined") {
       if (element && element.matches && element.matches('a[href*="/p/"]') && element.tagName !== "ARTICLE" && !element.closest?.("article")) {
@@ -302,6 +321,7 @@
   function isCarouselPost(postContainer) {
     if (!postContainer) return false;
     if (!isFeedContext(postContainer)) return false;
+    if (findCarouselDots(postContainer).length > 1) return true;
     const imgs = findPostImages(postContainer);
     if (imgs.length > 1) return true;
     if (findNativeCarouselNextButton(postContainer) || findNativeCarouselPrevButton(postContainer)) {
@@ -316,6 +336,8 @@
   function getEstimatedSlideCount(postContainer) {
     if (!postContainer) return 1;
     if (!isFeedContext(postContainer)) return 1;
+    const dots = findCarouselDots(postContainer);
+    if (dots.length > 1) return dots.length;
     const text = postContainer.innerText || postContainer.textContent || "";
     const match = text.slice(0, 300).match(/\b\d+\s*[/of]\s*(\d+)\b/i);
     if (match) {
@@ -889,6 +911,33 @@
     }
   };
 
+  // src/utils/slide-collector.js
+  function mergeSlides(slides, images, postContainer) {
+    let added = false;
+    for (const img of images) {
+      const url = getHighestResolutionUrl(img);
+      if (!url || slides.some((s) => s && s.url === url)) continue;
+      const slide = {
+        url,
+        width: img.naturalWidth || 1080,
+        height: img.naturalHeight || 1080,
+        element: img
+      };
+      const index = getCarouselSlideIndex(img, postContainer);
+      if (index >= 0) {
+        if (slides[index]) continue;
+        slides[index] = slide;
+      } else {
+        slides.push(slide);
+      }
+      added = true;
+    }
+    return added;
+  }
+  function countSlides(slides) {
+    return slides ? slides.filter(Boolean).length : 0;
+  }
+
   // src/modules/viewer/navigation.js
   var NavigationController = class {
     constructor(overlay) {
@@ -948,22 +997,9 @@
         post.totalSlides = 1;
         return;
       }
-      const postImages = findPostImages(post.tile);
-      const seenUrls = new Set(post.slides.map((s) => s.url));
-      for (const imgEl of postImages) {
-        const url = getHighestResolutionUrl(imgEl);
-        if (url && !seenUrls.has(url)) {
-          seenUrls.add(url);
-          post.slides.push({
-            url,
-            width: imgEl.naturalWidth || 1080,
-            height: imgEl.naturalHeight || 1080,
-            element: imgEl
-          });
-        }
-      }
+      mergeSlides(post.slides, findPostImages(post.tile), post.tile);
       if (!post.isCarousel) {
-        post.isCarousel = post.slides.length > 1 || isCarouselPost(post.tile);
+        post.isCarousel = countSlides(post.slides) > 1 || isCarouselPost(post.tile);
       }
       const estCount = getEstimatedSlideCount(post.tile);
       post.totalSlides = Math.max(post.totalSlides || 0, estCount, post.slides.length);
@@ -977,8 +1013,13 @@
         this.spinnerTimeout = null;
       }
       this._syncPostSlides(post);
-      this.currentSlideIndex = Math.max(0, Math.min(this.currentSlideIndex, post.slides.length - 1));
+      const lastSlideIndex = Math.max(post.totalSlides || 0, post.slides.length) - 1;
+      this.currentSlideIndex = Math.max(0, Math.min(this.currentSlideIndex, lastSlideIndex));
       const slide = post.slides[this.currentSlideIndex];
+      if (!slide) {
+        this._requestNativeSlide(post, this.currentSlideIndex);
+        return;
+      }
       if (this.currentPostIndex >= this.posts.length - 1 && this.overlay.onLoadMore) {
         this.overlay.onLoadMore();
       }
@@ -1298,19 +1339,13 @@
       this.lastNavTime = Date.now();
       this.navDirection = 1;
       this.overlay.zoom.resetZoomState();
-      if (this.currentSlideIndex < post.slides.length - 1) {
-        this.goToSlide(this.currentSlideIndex + 1);
+      const targetSlide = this.currentSlideIndex + 1;
+      if (post.slides[targetSlide]) {
+        this.goToSlide(targetSlide);
         this._prefetchNextNativeSlide(post);
         return;
       }
-      const targetSlide = this.currentSlideIndex + 1;
-      this.pendingNavigation = {
-        type: "slide",
-        direction: 1,
-        targetSlideIndex: targetSlide
-      };
-      this.overlay.dom.spinner.classList.add("immerse-spinner-visible");
-      this._advanceNativeCarouselAndGo(post, targetSlide);
+      this._requestNativeSlide(post, targetSlide);
     }
     prevSlide() {
       const post = this.posts[this.currentPostIndex];
@@ -1333,52 +1368,110 @@
       this.lastNavTime = Date.now();
       this.navDirection = slideIndex >= this.currentSlideIndex ? 1 : -1;
       this.overlay.zoom.resetZoomState();
-      if (slideIndex < post.slides.length) {
+      if (post.slides[slideIndex]) {
         this.currentSlideIndex = slideIndex;
         this.loadCurrent();
       } else {
-        this._advanceNativeCarouselAndGo(post, slideIndex);
+        this._requestNativeSlide(post, slideIndex);
       }
     }
-    _advanceNativeCarouselAndGo(post, targetSlideIndex) {
-      const nativeNext = findNativeCarouselNextButton(post.tile);
-      if (!nativeNext) {
-        if (this.pendingNavigation?.type === "slide") {
-          this.pendingNavigation = null;
-          this.overlay.dom.spinner.classList.remove("immerse-spinner-visible");
-        }
+    /**
+     * Moves Instagram's native carousel so that the given slide gets mounted, using the
+     * pagination dot for a direct jump or the native Next/Previous button for one step.
+     *
+     * @returns {boolean} Whether a native control was found and triggered.
+     */
+    _moveNativeCarouselToward(post, targetSlideIndex) {
+      const dot = findCarouselDots(post.tile)[targetSlideIndex];
+      if (dot) {
+        dot.click();
+        return true;
+      }
+      const activeIndex = getActiveCarouselIndex(post.tile);
+      const fromIndex = activeIndex >= 0 ? activeIndex : this.currentSlideIndex;
+      if (targetSlideIndex === fromIndex) return true;
+      const nativeButton = targetSlideIndex > fromIndex ? findNativeCarouselNextButton(post.tile) : findNativeCarouselPrevButton(post.tile);
+      if (!nativeButton) return false;
+      nativeButton.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+      nativeButton.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      return true;
+    }
+    /**
+     * Shows a slide that Instagram has not mounted yet: drives the native carousel
+     * towards it and shows the slide as soon as its image appears.
+     */
+    _requestNativeSlide(post, targetSlideIndex) {
+      this.pendingNavigation = {
+        type: "slide",
+        direction: this.navDirection,
+        targetSlideIndex
+      };
+      this.overlay.dom.spinner.classList.add("immerse-spinner-visible");
+      if (this.navPollInterval) {
+        clearInterval(this.navPollInterval);
+        this.navPollInterval = null;
+      }
+      if (!this._moveNativeCarouselToward(post, targetSlideIndex)) {
+        this._cancelNativeSlideRequest(post);
         return;
       }
-      nativeNext.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
-      nativeNext.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-      if (this.navPollInterval) clearInterval(this.navPollInterval);
       let attempts = 0;
       this.navPollInterval = setInterval(() => {
         attempts++;
+        if (this.posts[this.currentPostIndex] !== post) {
+          clearInterval(this.navPollInterval);
+          this.navPollInterval = null;
+          return;
+        }
         this._syncPostSlides(post);
-        if (post.slides.length > targetSlideIndex) {
+        if (post.slides[targetSlideIndex]) {
           clearInterval(this.navPollInterval);
           this.navPollInterval = null;
           this.pendingNavigation = null;
           this.overlay.dom.spinner.classList.remove("immerse-spinner-visible");
-          this.goToSlide(targetSlideIndex);
+          this.currentSlideIndex = targetSlideIndex;
+          this.loadCurrent();
         } else if (attempts >= 45) {
           clearInterval(this.navPollInterval);
           this.navPollInterval = null;
-          if (this.pendingNavigation?.type === "slide") {
-            this.pendingNavigation = null;
-            this.overlay.dom.spinner.classList.remove("immerse-spinner-visible");
-          }
-          this._updateCarouselControls(post);
+          this._cancelNativeSlideRequest(post);
         }
       }, 60);
     }
+    /**
+     * Gives up on a pending slide request, falling back to the closest discovered slide
+     * if the current index has no image.
+     */
+    _cancelNativeSlideRequest(post) {
+      if (this.pendingNavigation?.type === "slide") {
+        this.pendingNavigation = null;
+        this.overlay.dom.spinner.classList.remove("immerse-spinner-visible");
+      }
+      if (!post.slides[this.currentSlideIndex]) {
+        let nearest = -1;
+        post.slides.forEach((slide, index) => {
+          if (slide && (nearest === -1 || Math.abs(index - this.currentSlideIndex) < Math.abs(nearest - this.currentSlideIndex))) {
+            nearest = index;
+          }
+        });
+        if (nearest !== -1) {
+          this.currentSlideIndex = nearest;
+          this.loadCurrent();
+          return;
+        }
+      }
+      this._updateCarouselControls(post);
+    }
+    /**
+     * Keeps the slides after the current one mounted so forward navigation is instant.
+     */
     _prefetchNextNativeSlide(post) {
-      const nativeNext = findNativeCarouselNextButton(post.tile);
-      if (!nativeNext) return;
-      if (this.currentSlideIndex >= post.slides.length - 2) {
-        nativeNext.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
-        nativeNext.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      const nextIndex = this.currentSlideIndex + 1;
+      const totalSlides = Math.max(post.totalSlides || 0, post.slides.length);
+      const missingNext = nextIndex < totalSlides && !post.slides[nextIndex];
+      const missingAfter = nextIndex + 1 < totalSlides && !post.slides[nextIndex + 1];
+      if (!missingNext && !missingAfter) return;
+      if (this._moveNativeCarouselToward(post, nextIndex)) {
         setTimeout(() => {
           this._syncPostSlides(post);
           this._updateCarouselControls(post);
@@ -2134,25 +2227,13 @@
         const postId = getPostIdentifier(tile, firstUrl);
         let existing = this.posts.find((p) => p.id === postId || p.tile === tile);
         if (!existing && firstUrl) {
-          existing = this.posts.find((p) => p.slides.some((s) => s.url === firstUrl));
+          existing = this.posts.find((p) => p.slides.some((s) => s && s.url === firstUrl));
         }
-        const uniqueSlides = existing ? [...existing.slides] : [];
-        const seenUrls = new Set(uniqueSlides.map((s) => s.url));
-        for (const imgEl of postImages) {
-          const url = getHighestResolutionUrl(imgEl);
-          if (url && !seenUrls.has(url)) {
-            seenUrls.add(url);
-            uniqueSlides.push({
-              url,
-              width: imgEl.naturalWidth || 1080,
-              height: imgEl.naturalHeight || 1080,
-              element: imgEl
-            });
-          }
-        }
-        if (uniqueSlides.length === 0) continue;
+        const uniqueSlides = existing ? existing.slides.slice() : [];
+        mergeSlides(uniqueSlides, postImages, tile);
+        if (countSlides(uniqueSlides) === 0) continue;
         const isFeed = isFeedContext(tile);
-        const isCarousel = isFeed && (existing && existing.isCarousel || uniqueSlides.length > 1 || isCarouselPost(tile));
+        const isCarousel = isFeed && (existing && existing.isCarousel || countSlides(uniqueSlides) > 1 || isCarouselPost(tile));
         const estCount = isFeed ? getEstimatedSlideCount(tile) : 1;
         const totalSlides = isFeed ? Math.max(existing?.totalSlides || 0, estCount, uniqueSlides.length) : 1;
         if (existing) {
@@ -2186,7 +2267,7 @@
     appendSlide(post, slide) {
       if (!post || !slide || !slide.url) return post;
       if (!isFeedContext(post.tile)) return post;
-      if (!post.slides.some((s) => s.url === slide.url)) {
+      if (!post.slides.some((s) => s && s.url === slide.url)) {
         post.slides.push(slide);
         post.isCarousel = true;
         post.totalSlides = Math.max(post.totalSlides || 0, post.slides.length);
@@ -2196,19 +2277,40 @@
     }
     /**
      * Finds the post index and slide index for a clicked image.
+     * For feed carousels the slide is the one the native carousel is currently showing,
+     * since the user may have swiped past the image the hover button was attached to.
      *
      * @param {HTMLImageElement} targetImg
+     * @param {HTMLElement} [container] The clicked post tile, used when the image has been
+     *   unmounted (Instagram recycles carousel slides the user swiped past).
      * @returns {{postIndex: number, slideIndex: number}}
      */
-    findLocation(targetImg) {
-      if (!targetImg || this.posts.length === 0) {
+    findLocation(targetImg, container) {
+      const location = this._findImageLocation(targetImg) || this._findContainerLocation(container);
+      if (!location) {
         return { postIndex: 0, slideIndex: 0 };
       }
+      const post = this.posts[location.postIndex];
+      if (post && post.isCarousel && isFeedContext(post.tile)) {
+        const activeIndex = getActiveCarouselIndex(post.tile);
+        if (activeIndex >= 0) {
+          location.slideIndex = activeIndex;
+        }
+      }
+      return location;
+    }
+    /**
+     * @param {HTMLImageElement} targetImg
+     * @returns {{postIndex: number, slideIndex: number}|null}
+     */
+    _findImageLocation(targetImg) {
+      if (!targetImg || this.posts.length === 0) return null;
       const targetSrc = targetImg.currentSrc || targetImg.src || "";
       for (let pIdx = 0; pIdx < this.posts.length; pIdx++) {
         const post = this.posts[pIdx];
         for (let sIdx = 0; sIdx < post.slides.length; sIdx++) {
           const slide = post.slides[sIdx];
+          if (!slide) continue;
           if (slide.element === targetImg || targetSrc && slide.url.includes(targetSrc)) {
             return { postIndex: pIdx, slideIndex: sIdx };
           }
@@ -2218,7 +2320,16 @@
       if (foundTileIdx !== -1) {
         return { postIndex: foundTileIdx, slideIndex: 0 };
       }
-      return { postIndex: 0, slideIndex: 0 };
+      return null;
+    }
+    /**
+     * @param {HTMLElement} [container]
+     * @returns {{postIndex: number, slideIndex: number}|null}
+     */
+    _findContainerLocation(container) {
+      if (!container) return null;
+      const postIndex = this.posts.findIndex((p) => p.tile === container);
+      return postIndex !== -1 ? { postIndex, slideIndex: 0 } : null;
     }
     get length() {
       return this.posts.length;
@@ -2386,7 +2497,7 @@
       }
       const posts = this.sequencer.syncSequence(this.mediaDetector.getMediaEntries());
       if (posts.length > 0) {
-        const { postIndex, slideIndex } = this.sequencer.findLocation(targetImg);
+        const { postIndex, slideIndex } = this.sequencer.findLocation(targetImg, container);
         this.overlay.open(posts, postIndex, slideIndex);
       } else {
         const items = this.mediaDetector.resolvePostMediaItems(targetImg, container);

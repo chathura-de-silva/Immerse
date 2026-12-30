@@ -1,5 +1,15 @@
-import { findPostImages, isCarouselPost, getEstimatedSlideCount, findNativeCarouselNextButton, isFeedContext, createElement } from '../../utils/dom-helpers.js';
-import { getHighestResolutionUrl } from '../../utils/srcset-parser.js';
+import {
+  findPostImages,
+  isCarouselPost,
+  getEstimatedSlideCount,
+  findNativeCarouselNextButton,
+  findNativeCarouselPrevButton,
+  findCarouselDots,
+  getActiveCarouselIndex,
+  isFeedContext,
+  createElement
+} from '../../utils/dom-helpers.js';
+import { mergeSlides, countSlides } from '../../utils/slide-collector.js';
 
 export class NavigationController {
   constructor(overlay) {
@@ -68,24 +78,10 @@ export class NavigationController {
       post.totalSlides = 1;
       return;
     }
-    const postImages = findPostImages(post.tile);
-    const seenUrls = new Set(post.slides.map(s => s.url));
-
-    for (const imgEl of postImages) {
-      const url = getHighestResolutionUrl(imgEl);
-      if (url && !seenUrls.has(url)) {
-        seenUrls.add(url);
-        post.slides.push({
-          url,
-          width: imgEl.naturalWidth || 1080,
-          height: imgEl.naturalHeight || 1080,
-          element: imgEl
-        });
-      }
-    }
+    mergeSlides(post.slides, findPostImages(post.tile), post.tile);
 
     if (!post.isCarousel) {
-      post.isCarousel = post.slides.length > 1 || isCarouselPost(post.tile);
+      post.isCarousel = countSlides(post.slides) > 1 || isCarouselPost(post.tile);
     }
     const estCount = getEstimatedSlideCount(post.tile);
     post.totalSlides = Math.max(post.totalSlides || 0, estCount, post.slides.length);
@@ -103,8 +99,15 @@ export class NavigationController {
     }
 
     this._syncPostSlides(post);
-    this.currentSlideIndex = Math.max(0, Math.min(this.currentSlideIndex, post.slides.length - 1));
+    const lastSlideIndex = Math.max(post.totalSlides || 0, post.slides.length) - 1;
+    this.currentSlideIndex = Math.max(0, Math.min(this.currentSlideIndex, lastSlideIndex));
     const slide = post.slides[this.currentSlideIndex];
+
+    if (!slide) {
+      // Not mounted yet by Instagram's virtualized carousel: bring it into the DOM first
+      this._requestNativeSlide(post, this.currentSlideIndex);
+      return;
+    }
 
     if (this.currentPostIndex >= this.posts.length - 1 && this.overlay.onLoadMore) {
       this.overlay.onLoadMore();
@@ -485,20 +488,14 @@ export class NavigationController {
     this.navDirection = 1;
     this.overlay.zoom.resetZoomState();
 
-    if (this.currentSlideIndex < post.slides.length - 1) {
-      this.goToSlide(this.currentSlideIndex + 1);
+    const targetSlide = this.currentSlideIndex + 1;
+    if (post.slides[targetSlide]) {
+      this.goToSlide(targetSlide);
       this._prefetchNextNativeSlide(post);
       return;
     }
 
-    const targetSlide = this.currentSlideIndex + 1;
-    this.pendingNavigation = {
-      type: 'slide',
-      direction: 1,
-      targetSlideIndex: targetSlide
-    };
-    this.overlay.dom.spinner.classList.add('immerse-spinner-visible');
-    this._advanceNativeCarouselAndGo(post, targetSlide);
+    this._requestNativeSlide(post, targetSlide);
   }
 
   prevSlide() {
@@ -524,58 +521,129 @@ export class NavigationController {
     this.navDirection = slideIndex >= this.currentSlideIndex ? 1 : -1;
     this.overlay.zoom.resetZoomState();
 
-    if (slideIndex < post.slides.length) {
+    if (post.slides[slideIndex]) {
       this.currentSlideIndex = slideIndex;
       this.loadCurrent();
     } else {
-      this._advanceNativeCarouselAndGo(post, slideIndex);
+      this._requestNativeSlide(post, slideIndex);
     }
   }
 
-  _advanceNativeCarouselAndGo(post, targetSlideIndex) {
-    const nativeNext = findNativeCarouselNextButton(post.tile);
-    if (!nativeNext) {
-      if (this.pendingNavigation?.type === 'slide') {
-        this.pendingNavigation = null;
-        this.overlay.dom.spinner.classList.remove('immerse-spinner-visible');
-      }
+  /**
+   * Moves Instagram's native carousel so that the given slide gets mounted, using the
+   * pagination dot for a direct jump or the native Next/Previous button for one step.
+   *
+   * @returns {boolean} Whether a native control was found and triggered.
+   */
+  _moveNativeCarouselToward(post, targetSlideIndex) {
+    const dot = findCarouselDots(post.tile)[targetSlideIndex];
+    if (dot) {
+      dot.click();
+      return true;
+    }
+
+    const activeIndex = getActiveCarouselIndex(post.tile);
+    const fromIndex = activeIndex >= 0 ? activeIndex : this.currentSlideIndex;
+    if (targetSlideIndex === fromIndex) return true;
+
+    const nativeButton = targetSlideIndex > fromIndex
+      ? findNativeCarouselNextButton(post.tile)
+      : findNativeCarouselPrevButton(post.tile);
+    if (!nativeButton) return false;
+
+    nativeButton.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    nativeButton.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    return true;
+  }
+
+  /**
+   * Shows a slide that Instagram has not mounted yet: drives the native carousel
+   * towards it and shows the slide as soon as its image appears.
+   */
+  _requestNativeSlide(post, targetSlideIndex) {
+    this.pendingNavigation = {
+      type: 'slide',
+      direction: this.navDirection,
+      targetSlideIndex
+    };
+    this.overlay.dom.spinner.classList.add('immerse-spinner-visible');
+
+    if (this.navPollInterval) {
+      clearInterval(this.navPollInterval);
+      this.navPollInterval = null;
+    }
+
+    if (!this._moveNativeCarouselToward(post, targetSlideIndex)) {
+      this._cancelNativeSlideRequest(post);
       return;
     }
 
-    nativeNext.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
-    nativeNext.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-
-    if (this.navPollInterval) clearInterval(this.navPollInterval);
     let attempts = 0;
     this.navPollInterval = setInterval(() => {
       attempts++;
+
+      // The user moved to another post meanwhile
+      if (this.posts[this.currentPostIndex] !== post) {
+        clearInterval(this.navPollInterval);
+        this.navPollInterval = null;
+        return;
+      }
+
       this._syncPostSlides(post);
 
-      if (post.slides.length > targetSlideIndex) {
+      if (post.slides[targetSlideIndex]) {
         clearInterval(this.navPollInterval);
         this.navPollInterval = null;
         this.pendingNavigation = null;
         this.overlay.dom.spinner.classList.remove('immerse-spinner-visible');
-        this.goToSlide(targetSlideIndex);
+        this.currentSlideIndex = targetSlideIndex;
+        this.loadCurrent();
       } else if (attempts >= 45) {
         clearInterval(this.navPollInterval);
         this.navPollInterval = null;
-        if (this.pendingNavigation?.type === 'slide') {
-          this.pendingNavigation = null;
-          this.overlay.dom.spinner.classList.remove('immerse-spinner-visible');
-        }
-        this._updateCarouselControls(post);
+        this._cancelNativeSlideRequest(post);
       }
     }, 60);
   }
 
-  _prefetchNextNativeSlide(post) {
-    const nativeNext = findNativeCarouselNextButton(post.tile);
-    if (!nativeNext) return;
+  /**
+   * Gives up on a pending slide request, falling back to the closest discovered slide
+   * if the current index has no image.
+   */
+  _cancelNativeSlideRequest(post) {
+    if (this.pendingNavigation?.type === 'slide') {
+      this.pendingNavigation = null;
+      this.overlay.dom.spinner.classList.remove('immerse-spinner-visible');
+    }
 
-    if (this.currentSlideIndex >= post.slides.length - 2) {
-      nativeNext.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
-      nativeNext.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    if (!post.slides[this.currentSlideIndex]) {
+      let nearest = -1;
+      post.slides.forEach((slide, index) => {
+        if (slide && (nearest === -1 || Math.abs(index - this.currentSlideIndex) < Math.abs(nearest - this.currentSlideIndex))) {
+          nearest = index;
+        }
+      });
+      if (nearest !== -1) {
+        this.currentSlideIndex = nearest;
+        this.loadCurrent();
+        return;
+      }
+    }
+
+    this._updateCarouselControls(post);
+  }
+
+  /**
+   * Keeps the slides after the current one mounted so forward navigation is instant.
+   */
+  _prefetchNextNativeSlide(post) {
+    const nextIndex = this.currentSlideIndex + 1;
+    const totalSlides = Math.max(post.totalSlides || 0, post.slides.length);
+    const missingNext = nextIndex < totalSlides && !post.slides[nextIndex];
+    const missingAfter = nextIndex + 1 < totalSlides && !post.slides[nextIndex + 1];
+    if (!missingNext && !missingAfter) return;
+
+    if (this._moveNativeCarouselToward(post, nextIndex)) {
       setTimeout(() => {
         this._syncPostSlides(post);
         this._updateCarouselControls(post);
