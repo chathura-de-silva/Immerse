@@ -16,6 +16,7 @@ import {
   isFeedContext
 } from '../utils/dom-helpers.js';
 import { mergeSlides, countSlides } from '../utils/slide-collector.js';
+import { extractPostInfo } from '../utils/post-info.js';
 
 /**
  * Resolves a unique persistent identifier for an Instagram post tile.
@@ -125,12 +126,16 @@ export class GallerySequencer {
       const estCount = isFeed ? getEstimatedSlideCount(tile) : 1;
       const totalSlides = isFeed ? Math.max(existing?.totalSlides || 0, estCount, uniqueSlides.length) : 1;
 
+      // Captured while the post is mounted: Instagram unmounts posts scrolled far away
+      const info = isFeed ? (extractPostInfo(tile) || existing?.info || null) : null;
+
       if (existing) {
         // Update in-place without altering its established index in the sequence
         existing.tile = tile;
         existing.slides = uniqueSlides;
         existing.isCarousel = isCarousel;
         existing.totalSlides = totalSlides;
+        existing.info = info;
       } else {
         // Append newly discovered post to the sequence
         this.posts.push({
@@ -138,7 +143,8 @@ export class GallerySequencer {
           tile,
           slides: uniqueSlides,
           isCarousel,
-          totalSlides
+          totalSlides,
+          info
         });
         hasNewPosts = true;
       }

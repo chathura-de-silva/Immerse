@@ -10,6 +10,7 @@ import {
   createElement
 } from '../../utils/dom-helpers.js';
 import { mergeSlides, countSlides } from '../../utils/slide-collector.js';
+import { extractPostInfo } from '../../utils/post-info.js';
 
 export class NavigationController {
   constructor(overlay) {
@@ -116,6 +117,11 @@ export class NavigationController {
     this.overlay.zoom.resetZoomState();
     this._updateHeaderCounter();
     this._updateCarouselControls(post);
+
+    if (post.tile?.isConnected) {
+      post.info = extractPostInfo(post.tile) || post.info;
+    }
+    this.overlay.renderPostInfo(post);
 
     if (this.overlay.dom.img.src === slide.url && this.overlay.dom.img.style.opacity === '1') {
       this._preloadAdjacent();
