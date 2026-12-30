@@ -8,163 +8,138 @@
 </head>
 <body>
   <div class="popup-container">
-    <!-- Header -->
-    <header class="popup-header">
-      <div class="brand">
-        <div class="brand-icon">
-          <img src="../icons/icon-48.png" alt="Immerse Icon" style="width: 100%; height: 100%; border-radius: 22.5%; object-fit: contain;">
-        </div>
-        <div class="brand-text">
-          <h1>Immerse</h1>
-          <span class="brand-sub">Immersive Instagram Image Viewer</span>
-        </div>
+    <!-- Header: identity and master switch -->
+    <header class="master-card">
+      <img class="brand-icon" src="../icons/icon-48.png" alt="">
+      <div class="master-info">
+        <h1 class="master-title">Immerse</h1>
+        <span class="master-status" id="master-status" aria-live="polite">On · ready on Instagram</span>
       </div>
-      <span class="version-tag">v2.0.0</span>
+      <label class="toggle-switch">
+        <input type="checkbox" id="toggle-enabled" checked aria-label="Enable Immerse">
+        <span class="slider"></span>
+      </label>
     </header>
 
     <!-- Navigation Tabs -->
-    <nav class="tab-nav">
-      <button class="tab-btn active" id="tab-btn-settings" data-tab="settings" type="button">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+    <nav class="tab-nav" role="tablist" aria-label="Popup sections">
+      <button class="tab-btn active" id="tab-btn-settings" data-tab="settings" type="button" role="tab" aria-selected="true" aria-controls="pane-settings">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
         <span>Settings</span>
       </button>
-      <button class="tab-btn" id="tab-btn-shortcuts" data-tab="shortcuts" type="button">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="2"/><line x1="6" y1="8" x2="6" y2="8.01"/><line x1="10" y1="8" x2="10" y2="8.01"/><line x1="14" y1="8" x2="14" y2="8.01"/><line x1="18" y1="8" x2="18" y2="8.01"/><line x1="6" y1="12" x2="6" y2="12.01"/><line x1="18" y1="12" x2="18" y2="12.01"/><line x1="7" y1="16" x2="17" y2="16"/></svg>
+      <button class="tab-btn" id="tab-btn-shortcuts" data-tab="shortcuts" type="button" role="tab" aria-selected="false" aria-controls="pane-shortcuts">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M6 8h.01M10 8h.01M14 8h.01M18 8h.01M6 12h.01M18 12h.01M7 16h10"/></svg>
         <span>Shortcuts</span>
       </button>
     </nav>
 
     <!-- Tab Pane 1: Settings -->
-    <div class="tab-pane active" id="pane-settings">
-      <!-- Master Toggle -->
-      <section class="card master-card">
-        <div class="card-info">
-          <span class="card-title">Extension Active</span>
-          <span class="card-desc">Enable high-res viewer & controls</span>
-        </div>
-        <label class="toggle-switch">
-          <input type="checkbox" id="toggle-enabled" checked>
-          <span class="slider"></span>
-        </label>
-      </section>
-
-
-      <!-- Transition Style Settings -->
-      <section class="card section-card">
-        <h2 class="section-title">Slide Transition</h2>
-        <div class="segmented-control" id="transition-style-group">
+    <div class="tab-pane active" id="pane-settings" role="tabpanel" aria-labelledby="tab-btn-settings">
+      <section class="group">
+        <h2 class="group-title" id="transition-title">Slide transition</h2>
+        <div class="segmented-control" id="transition-style-group" role="radiogroup" aria-labelledby="transition-title">
           <label class="segment">
             <input type="radio" name="transitionStyle" value="parallax" checked>
-            <span>Parallax</span>
+            <span class="segment-body">
+              <span class="segment-name">Parallax</span>
+              <span class="segment-hint">Depth and fade</span>
+            </span>
           </label>
           <label class="segment">
             <input type="radio" name="transitionStyle" value="flat">
-            <span>Flat</span>
+            <span class="segment-body">
+              <span class="segment-name">Flat</span>
+              <span class="segment-hint">Side-by-side slide</span>
+            </span>
           </label>
         </div>
       </section>
 
-      <!-- Preferences -->
-      <section class="card section-card">
-        <h2 class="section-title">Viewer Preferences</h2>
-        
-        <div class="setting-row">
-          <div class="setting-info">
-            <span class="setting-name">Show Resolution Badge</span>
-            <span class="setting-hint">Displays dimensions (e.g. 1080×1350)</span>
-          </div>
-          <label class="toggle-switch small">
-            <input type="checkbox" id="toggle-badge">
-            <span class="slider"></span>
+      <section class="group">
+        <h2 class="group-title">Viewer</h2>
+        <div class="setting-list">
+          <label class="setting-row">
+            <span class="setting-icon" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/></svg>
+            </span>
+            <span class="setting-info">
+              <span class="setting-name">Post details</span>
+              <span class="setting-hint">Author, time and caption of feed posts</span>
+            </span>
+            <span class="toggle-switch small">
+              <input type="checkbox" id="toggle-post-info" checked>
+              <span class="slider"></span>
+            </span>
           </label>
-        </div>
 
-        <div class="setting-row">
-          <div class="setting-info">
-            <span class="setting-name">Show Post Details</span>
-            <span class="setting-hint">Author, time and caption of feed posts</span>
-          </div>
-          <label class="toggle-switch small">
-            <input type="checkbox" id="toggle-post-info" checked>
-            <span class="slider"></span>
+          <label class="setting-row">
+            <span class="setting-icon" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/></svg>
+            </span>
+            <span class="setting-info">
+              <span class="setting-name">Resolution badge</span>
+              <span class="setting-hint">Image dimensions, e.g. 1080 × 1350</span>
+            </span>
+            <span class="toggle-switch small">
+              <input type="checkbox" id="toggle-badge">
+              <span class="slider"></span>
+            </span>
           </label>
-        </div>
 
-        <div class="setting-row">
-          <div class="setting-info">
-            <span class="setting-name">Mouse Wheel Zoom</span>
-            <span class="setting-hint">Zoom towards cursor in fullscreen</span>
-          </div>
-          <label class="toggle-switch small">
-            <input type="checkbox" id="toggle-zoom" checked>
-            <span class="slider"></span>
+          <label class="setting-row">
+            <span class="setting-icon" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35M11 8v6M8 11h6"/></svg>
+            </span>
+            <span class="setting-info">
+              <span class="setting-name">Mouse wheel zoom</span>
+              <span class="setting-hint">Zoom towards the cursor</span>
+            </span>
+            <span class="toggle-switch small">
+              <input type="checkbox" id="toggle-zoom" checked>
+              <span class="slider"></span>
+            </span>
           </label>
         </div>
       </section>
     </div>
 
     <!-- Tab Pane 2: Shortcuts -->
-    <div class="tab-pane" id="pane-shortcuts">
-      <section class="card shortcuts-card">
-        <h2 class="section-title">Navigation & Control</h2>
-        <div class="shortcut-list">
-          <div class="shortcut-item">
-            <span class="keys"><kbd>Esc</kbd></span>
-            <span class="action">Close viewer</span>
-          </div>
-          <div class="shortcut-item">
-            <span class="keys"><kbd>F</kbd></span>
-            <span class="action">Fullscreen</span>
-          </div>
-          <div class="shortcut-item">
-            <span class="keys"><kbd>V</kbd></span>
-            <span class="action">View on Instagram</span>
-          </div>
-          <div class="shortcut-item">
-            <span class="keys"><kbd>0</kbd></span>
-            <span class="action">Reset zoom (100%)</span>
-          </div>
-          <div class="shortcut-item">
-            <span class="keys"><kbd>+</kbd><kbd>-</kbd></span>
-            <span class="action">Zoom in / out</span>
-          </div>
-          <div class="shortcut-item">
-            <span class="keys"><kbd>←</kbd><kbd>→</kbd> <span class="key-sep">/</span> <kbd>J</kbd><kbd>L</kbd></span>
-            <span class="action">Next / prev post</span>
-          </div>
-          <div class="shortcut-item">
-            <span class="keys"><kbd>↑</kbd><kbd>↓</kbd> <span class="key-sep">/</span> <kbd>[</kbd><kbd>]</kbd></span>
-            <span class="action">Carousel slide</span>
-          </div>
-        </div>
+    <div class="tab-pane" id="pane-shortcuts" role="tabpanel" aria-labelledby="tab-btn-shortcuts">
+      <section class="group">
+        <h2 class="group-title">Navigate</h2>
+        <dl class="shortcut-list">
+          <div class="shortcut-item"><dt>Previous / next post</dt><dd><kbd>←</kbd><kbd>→</kbd><span class="key-sep">or</span><kbd>J</kbd><kbd>L</kbd></dd></div>
+          <div class="shortcut-item"><dt>Previous / next slide</dt><dd><kbd>↑</kbd><kbd>↓</kbd><span class="key-sep">or</span><kbd>[</kbd><kbd>]</kbd></dd></div>
+        </dl>
       </section>
 
-      <section class="card shortcuts-card">
-        <h2 class="section-title">Mouse & Gestures</h2>
-        <div class="shortcut-list">
-          <div class="shortcut-item">
-            <span class="keys"><kbd>Double-click</kbd></span>
-            <span class="action">Zoom 2.5× to cursor</span>
-          </div>
-          <div class="shortcut-item">
-            <span class="keys"><kbd>Wheel</kbd></span>
-            <span class="action">Smooth focal zoom</span>
-          </div>
-          <div class="shortcut-item">
-            <span class="keys"><kbd>Drag</kbd></span>
-            <span class="action">Pan zoomed image</span>
-          </div>
-          <div class="shortcut-item">
-            <span class="keys"><kbd>Click outside</kbd></span>
-            <span class="action">Dismiss viewer</span>
-          </div>
-        </div>
+      <section class="group">
+        <h2 class="group-title">View</h2>
+        <dl class="shortcut-list">
+          <div class="shortcut-item"><dt>Fullscreen</dt><dd><kbd>F</kbd></dd></div>
+          <div class="shortcut-item"><dt>Open on Instagram</dt><dd><kbd>V</kbd></dd></div>
+          <div class="shortcut-item"><dt>Close viewer</dt><dd><kbd>Esc</kbd><span class="key-sep">or</span><span class="gesture">Click outside</span></dd></div>
+        </dl>
+      </section>
+
+      <section class="group">
+        <h2 class="group-title">Zoom</h2>
+        <dl class="shortcut-list">
+          <div class="shortcut-item"><dt>Zoom in / out</dt><dd><kbd>+</kbd><kbd>−</kbd><span class="key-sep">or</span><span class="gesture">Wheel</span></dd></div>
+          <div class="shortcut-item"><dt>Zoom 2.5× to cursor</dt><dd><span class="gesture">Double-click</span></dd></div>
+          <div class="shortcut-item"><dt>Pan</dt><dd><span class="gesture">Drag</span></dd></div>
+          <div class="shortcut-item"><dt>Reset zoom</dt><dd><kbd>0</kbd></dd></div>
+        </dl>
       </section>
     </div>
 
     <!-- Footer -->
     <footer class="popup-footer">
-      <span>Active on Instagram web</span>
+      <span class="version-tag" id="version-tag"></span>
+      <span aria-hidden="true">·</span>
+      <a href="https://github.com/chathura-de-silva/Immerse" target="_blank" rel="noopener noreferrer">Source</a>
+      <span aria-hidden="true">·</span>
+      <a href="https://github.com/chathura-de-silva/Immerse/issues" target="_blank" rel="noopener noreferrer">Report an issue</a>
     </footer>
   </div>
 
