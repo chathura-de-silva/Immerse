@@ -3,6 +3,7 @@
   var DEFAULT_SETTINGS = Object.freeze({
     enabled: true,
     showResolutionBadge: false,
+    showPostInfo: true,
     wheelZoom: true,
     transitionStyle: "parallax",
     // 'parallax' | 'flat'
@@ -938,6 +939,57 @@
     return slides ? slides.filter(Boolean).length : 0;
   }
 
+  // src/utils/post-info.js
+  var PROFILE_PATH = /^\/([A-Za-z0-9._]+)\/$/;
+  var RESERVED_PATHS = /* @__PURE__ */ new Set(["explore", "reels", "reel", "stories", "direct", "accounts", "p", "tv"]);
+  function getProfileUsername(link) {
+    const match = (link.getAttribute("href") || "").match(PROFILE_PATH);
+    if (!match || RESERVED_PATHS.has(match[1].toLowerCase())) return null;
+    return match[1];
+  }
+  function isAfter(reference, node) {
+    return !!(reference.compareDocumentPosition(node) & 4);
+  }
+  function getCaptionText(element) {
+    const copy = element.cloneNode(true);
+    copy.querySelectorAll('button, [role="button"]').forEach((el) => el.remove());
+    return (copy.textContent || "").replace(/\s+/g, " ").trim();
+  }
+  function findCaption(article, username) {
+    const likeIcon = article.querySelector('svg[aria-label="Like"], svg[aria-label="Unlike"]');
+    if (!likeIcon) return "";
+    const authorLink = Array.from(article.querySelectorAll(`a[href="/${username}/"]`)).find((link) => isAfter(likeIcon, link));
+    if (!authorLink) return "";
+    let row = authorLink.parentElement;
+    for (let depth = 0; row && row !== article && depth < 6; depth++) {
+      if (row.contains(likeIcon)) break;
+      const caption = Array.from(row.querySelectorAll('span[dir="auto"]')).find((span) => isAfter(authorLink, span) && !authorLink.contains(span) && !span.closest("a"));
+      if (caption) return getCaptionText(caption);
+      row = row.parentElement;
+    }
+    return "";
+  }
+  function extractPostInfo(tile) {
+    if (!tile || tile.tagName !== "ARTICLE" || !tile.querySelectorAll) return null;
+    let username = null;
+    for (const link of tile.querySelectorAll("a[href]")) {
+      username = getProfileUsername(link);
+      if (username) break;
+    }
+    if (!username) return null;
+    const avatars = Array.from(tile.querySelectorAll('img[alt$="profile picture"]'));
+    const avatar = avatars.find((img) => img.alt.startsWith(`${username}'s`)) || avatars[0];
+    const time = tile.querySelector("time[datetime]");
+    return {
+      username,
+      avatarUrl: avatar ? avatar.currentSrc || avatar.src || void 0 : void 0,
+      timeText: time ? (time.textContent || "").trim() || void 0 : void 0,
+      dateTime: time ? time.getAttribute("datetime") || void 0 : void 0,
+      dateTitle: time ? time.getAttribute("title") || void 0 : void 0,
+      caption: findCaption(tile, username) || void 0
+    };
+  }
+
   // src/modules/viewer/navigation.js
   var NavigationController = class {
     constructor(overlay) {
@@ -1026,6 +1078,10 @@
       this.overlay.zoom.resetZoomState();
       this._updateHeaderCounter();
       this._updateCarouselControls(post);
+      if (post.tile?.isConnected) {
+        post.info = extractPostInfo(post.tile) || post.info;
+      }
+      this.overlay.renderPostInfo(post);
       if (this.overlay.dom.img.src === slide.url && this.overlay.dom.img.style.opacity === "1") {
         this._preloadAdjacent();
         return;
@@ -1501,6 +1557,65 @@
     }
   };
 
+  // src/modules/viewer/post-info.js
+  var INSTAGRAM_ORIGIN = "https://www.instagram.com";
+  function createPostInfoDom() {
+    const linkAttributes = { target: "_blank", rel: "noopener noreferrer" };
+    const avatar = createElement("img", {
+      className: "immerse-post-info-avatar",
+      attributes: { alt: "", draggable: "false" }
+    });
+    const avatarLink = createElement("a", {
+      className: "immerse-post-info-avatar-link",
+      attributes: { ...linkAttributes, tabindex: "-1", "aria-hidden": "true" },
+      children: [avatar]
+    });
+    avatar.addEventListener("error", () => {
+      avatarLink.style.display = "none";
+    });
+    const author = createElement("a", { className: "immerse-post-info-author", attributes: linkAttributes });
+    const time = createElement("time", { className: "immerse-post-info-time" });
+    const meta = createElement("div", { className: "immerse-post-info-meta", children: [author, time] });
+    const caption = createElement("p", { className: "immerse-post-info-caption" });
+    const body = createElement("div", { className: "immerse-post-info-body", children: [meta, caption] });
+    const root = createElement("div", {
+      className: "immerse-post-info",
+      style: { display: "none" },
+      children: [avatarLink, body]
+    });
+    return { root, avatarLink, avatar, author, time, caption };
+  }
+  function renderPostInfo(els, info, enabled) {
+    if (!els) return;
+    if (!enabled || !info || !info.username) {
+      els.root.style.display = "none";
+      return;
+    }
+    const profileUrl = `${INSTAGRAM_ORIGIN}/${encodeURIComponent(info.username)}/`;
+    els.author.textContent = info.username;
+    els.author.href = profileUrl;
+    els.author.title = `Open ${info.username}'s profile`;
+    els.avatarLink.href = profileUrl;
+    if (info.avatarUrl) {
+      els.avatar.src = info.avatarUrl;
+      els.avatarLink.style.display = "";
+    } else {
+      els.avatar.removeAttribute("src");
+      els.avatarLink.style.display = "none";
+    }
+    els.time.textContent = info.timeText || "";
+    els.time.style.display = info.timeText ? "" : "none";
+    if (info.dateTime) {
+      els.time.setAttribute("datetime", info.dateTime);
+    } else {
+      els.time.removeAttribute("datetime");
+    }
+    els.time.title = info.dateTitle || "";
+    els.caption.textContent = info.caption || "";
+    els.caption.style.display = info.caption ? "" : "none";
+    els.root.style.display = "flex";
+  }
+
   // src/modules/viewer/dom.js
   function createOverlayDom(overlay) {
     const root = createElement("div", {
@@ -1658,7 +1773,8 @@
     });
     carouselCtrl.append(prevSlideBtn, dotsContainer, carouselLabel, nextSlideBtn);
     stage.append(prevPostBtn, imgWrapper, nextPostBtn, carouselCtrl);
-    root.append(backdrop, header, stage);
+    const postInfo = createPostInfoDom();
+    root.append(backdrop, header, stage, postInfo.root);
     root.addEventListener("contextmenu", (e) => {
       e.preventDefault();
       e.stopPropagation();
@@ -1689,7 +1805,8 @@
       prevSlideBtn,
       nextSlideBtn,
       dotsContainer,
-      carouselLabel
+      carouselLabel,
+      postInfo
     };
   }
 
@@ -1826,6 +1943,17 @@
         const showBadge = !!this.options.showResolutionBadge;
         this.dom.badge.style.display = showBadge ? "inline-flex" : "none";
       }
+      if (this.isOpen) {
+        this.renderPostInfo(this.nav.posts[this.nav.currentPostIndex]);
+      }
+    }
+    /**
+     * Shows the author, time and caption of a post in the post info strip.
+     *
+     * @param {Object} [post]
+     */
+    renderPostInfo(post) {
+      renderPostInfo(this.dom?.postInfo, post?.info || null, this.options.showPostInfo !== false);
     }
     /**
      * Smoothly updates resolution badge text with a liquid glide transition.
@@ -2236,18 +2364,21 @@
         const isCarousel = isFeed && (existing && existing.isCarousel || countSlides(uniqueSlides) > 1 || isCarouselPost(tile));
         const estCount = isFeed ? getEstimatedSlideCount(tile) : 1;
         const totalSlides = isFeed ? Math.max(existing?.totalSlides || 0, estCount, uniqueSlides.length) : 1;
+        const info = isFeed ? extractPostInfo(tile) || existing?.info || null : null;
         if (existing) {
           existing.tile = tile;
           existing.slides = uniqueSlides;
           existing.isCarousel = isCarousel;
           existing.totalSlides = totalSlides;
+          existing.info = info;
         } else {
           this.posts.push({
             id: postId,
             tile,
             slides: uniqueSlides,
             isCarousel,
-            totalSlides
+            totalSlides,
+            info
           });
           hasNewPosts = true;
         }

@@ -19,6 +19,7 @@ import { ZoomPanController } from './viewer/zoom-pan.js';
 import { EventsController } from './viewer/events.js';
 import { NavigationController } from './viewer/navigation.js';
 import { createOverlayDom } from './viewer/dom.js';
+import { renderPostInfo } from './viewer/post-info.js';
 
 export class ViewerOverlay {
   constructor(options = {}) {
@@ -183,6 +184,19 @@ export class ViewerOverlay {
       const showBadge = !!this.options.showResolutionBadge;
       this.dom.badge.style.display = showBadge ? 'inline-flex' : 'none';
     }
+
+    if (this.isOpen) {
+      this.renderPostInfo(this.nav.posts[this.nav.currentPostIndex]);
+    }
+  }
+
+  /**
+   * Shows the author, time and caption of a post in the post info strip.
+   *
+   * @param {Object} [post]
+   */
+  renderPostInfo(post) {
+    renderPostInfo(this.dom?.postInfo, post?.info || null, this.options.showPostInfo !== false);
   }
 
   /**
