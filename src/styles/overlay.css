@@ -465,3 +465,119 @@
 @keyframes immerse-spin {
   to { transform: rotate(360deg); }
 }
+
+/* ==========================================================================
+   Post Info Strip - author, time and caption of the current feed post
+   ========================================================================== */
+.immerse-post-info {
+  position: absolute;
+  left: 28px;
+  bottom: 24px;
+  z-index: 25;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  box-sizing: border-box;
+  /* Stay clear of the centred carousel controller */
+  max-width: min(380px, calc(50vw - 200px));
+  padding: 10px 14px 10px 10px;
+  border-radius: 14px;
+  /* Darker than other glass: it can sit over bright image areas on narrow screens */
+  background: rgba(14, 14, 20, 0.8);
+  border: 1px solid var(--immerse-glass-border);
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
+  color: var(--immerse-text-primary);
+  font-size: 13px;
+  line-height: 1.4;
+  transition: opacity 0.35s var(--immerse-smooth), transform 0.35s var(--immerse-smooth);
+}
+
+.immerse-overlay-root.immerse-controls-hidden .immerse-post-info {
+  opacity: 0;
+  transform: translateY(8px);
+  pointer-events: none;
+}
+
+.immerse-post-info-avatar-link {
+  flex: 0 0 auto;
+  display: block;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  overflow: hidden;
+  border: 1px solid var(--immerse-glass-border);
+}
+
+.immerse-post-info-avatar {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.immerse-post-info-body {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.immerse-post-info-meta {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+/* Doubled class beats Instagram's a:link / a:visited colours */
+.immerse-post-info .immerse-post-info-author,
+.immerse-post-info .immerse-post-info-author:visited {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--immerse-text-primary);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.immerse-post-info .immerse-post-info-author:hover {
+  text-decoration: underline;
+}
+
+.immerse-post-info-time {
+  flex: 0 0 auto;
+  color: var(--immerse-text-secondary);
+  font-size: 12px;
+}
+
+.immerse-post-info-time::before {
+  content: "•";
+  margin-right: 6px;
+}
+
+.immerse-post-info-caption {
+  margin: 0;
+  color: var(--immerse-text-secondary);
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+}
+
+/* Reveal more of the caption on hover */
+.immerse-post-info:hover .immerse-post-info-caption {
+  -webkit-line-clamp: 8;
+}
+
+/* Narrow viewports: span the width above the carousel controller */
+@media (max-width: 900px) {
+  .immerse-post-info {
+    left: 16px;
+    right: 16px;
+    bottom: 80px;
+    max-width: none;
+  }
+}

@@ -22,6 +22,7 @@ Immerse is a lightweight browser extension that transforms your Instagram viewin
 
 * **Maximum Fidelity**: Automatically fetches and renders the highest resolution image available from Instagram's servers, bypassing standard feed compression.
 * **Cinematic Overlay**: Creates a distraction-free, large-screen environment that brings focus entirely to the images.
+* **Post Context**: An auto-hiding strip shows who posted a feed post, when, and its caption, so you never lose track while browsing. It can be turned off in the extension settings.
 * **Seamless Integration**: Operates fluidly within the existing Instagram web layout with ability to navigate in the feed as a regular desktop image viewer.
 
 ## Supported Content
