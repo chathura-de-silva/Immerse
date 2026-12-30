@@ -210,7 +210,7 @@ class ImmerseApp {
     const posts = this.sequencer.syncSequence(this.mediaDetector.getMediaEntries());
 
     if (posts.length > 0) {
-      const { postIndex, slideIndex } = this.sequencer.findLocation(targetImg);
+      const { postIndex, slideIndex } = this.sequencer.findLocation(targetImg, container);
       this.overlay.open(posts, postIndex, slideIndex);
     } else {
       // Fallback for single post

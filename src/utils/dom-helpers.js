@@ -360,6 +360,57 @@ export function findNativeCarouselPrevButton(postContainer) {
   return null;
 }
 
+/*
+ * Instagram renders carousels as a virtualized <ul>: every <li> is positioned with
+ * `transform: translateX(<slideIndex * slideWidth>px)` and only a small window of
+ * slides around the active one is mounted at a time. The pagination dots are sibling
+ * buttons, the active one marked with aria-current="step".
+ */
+
+/**
+ * Returns the real carousel position of an image from its <li>'s translateX offset.
+ *
+ * @param {HTMLElement} img
+ * @param {HTMLElement} [postContainer] Restricts the lookup to <li> elements inside this post.
+ * @returns {number} Zero-based slide index, or -1 when the image is not in a carousel.
+ */
+export function getCarouselSlideIndex(img, postContainer) {
+  const li = img && img.closest ? img.closest('li') : null;
+  if (!li || !li.parentElement || li.parentElement.tagName !== 'UL') return -1;
+  if (postContainer && postContainer.contains && !postContainer.contains(li)) return -1;
+
+  const transform = (li.style && li.style.transform) || '';
+  const match = transform.match(/translateX\((-?\d+(?:\.\d+)?)px\)/);
+  const width = li.offsetWidth || 0;
+  if (!match || width < 50) return -1;
+
+  return Math.round(parseFloat(match[1]) / width);
+}
+
+/**
+ * Finds the native carousel pagination dots of a post (language independent).
+ *
+ * @param {HTMLElement} postContainer
+ * @returns {HTMLElement[]}
+ */
+export function findCarouselDots(postContainer) {
+  if (!postContainer || !postContainer.querySelector) return [];
+  const active = postContainer.querySelector('[aria-current="step"]');
+  if (!active || !active.parentElement) return [];
+  return Array.from(active.parentElement.children);
+}
+
+/**
+ * Returns the index of the slide currently shown by the native carousel.
+ *
+ * @param {HTMLElement} postContainer
+ * @returns {number} Zero-based slide index, or -1 when unknown.
+ */
+export function getActiveCarouselIndex(postContainer) {
+  return findCarouselDots(postContainer)
+    .findIndex(dot => dot.getAttribute && dot.getAttribute('aria-current') === 'step');
+}
+
 /**
  * Checks whether an element belongs to Instagram's feed view (inside an <article> or on feed URL).
  * Profile grid views, explore grids, etc. return false.
@@ -399,16 +450,19 @@ export function isCarouselPost(postContainer) {
   // Carousels are strictly handled in feed view; profile grid posts are viewed as individual photos
   if (!isFeedContext(postContainer)) return false;
 
-  // 1. Multiple legitimate post images already in DOM
+  // 1. Native pagination dots
+  if (findCarouselDots(postContainer).length > 1) return true;
+
+  // 2. Multiple legitimate post images already in DOM
   const imgs = findPostImages(postContainer);
   if (imgs.length > 1) return true;
 
-  // 2. Native Next or Previous button exists
+  // 3. Native Next or Previous button exists
   if (findNativeCarouselNextButton(postContainer) || findNativeCarouselPrevButton(postContainer)) {
     return true;
   }
 
-  // 3. Counter text matching e.g. "1/5" or "1 of 5"
+  // 4. Counter text matching e.g. "1/5" or "1 of 5"
   const text = postContainer.innerText || postContainer.textContent || '';
   if (/\b\d+\s*[/of]\s*\d+\b/i.test(text.slice(0, 300))) {
     return true;
@@ -428,7 +482,11 @@ export function getEstimatedSlideCount(postContainer) {
 
   if (!isFeedContext(postContainer)) return 1;
 
-  // 1. Check for text counter like "1/5" -> 5
+  // 1. Native pagination dots give the exact count
+  const dots = findCarouselDots(postContainer);
+  if (dots.length > 1) return dots.length;
+
+  // 2. Check for text counter like "1/5" -> 5
   const text = postContainer.innerText || postContainer.textContent || '';
   const match = text.slice(0, 300).match(/\b\d+\s*[/of]\s*(\d+)\b/i);
   if (match) {
@@ -436,7 +494,7 @@ export function getEstimatedSlideCount(postContainer) {
     if (total >= 2 && total <= 20) return total;
   }
 
-  // 2. Check for pagination dot elements in media container
+  // 3. Check for pagination dot elements in media container
   const allDivs = Array.from(postContainer.querySelectorAll('div'));
   for (const div of allDivs) {
     const children = Array.from(div.children);

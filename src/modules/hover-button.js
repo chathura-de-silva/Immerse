@@ -22,6 +22,17 @@ export class HoverButtonManager {
   }
 
   /**
+   * Returns the media container a hover button was mounted into.
+   *
+   * @param {HTMLElement} btn
+   * @returns {HTMLElement|null}
+   */
+  _getButtonHost(btn) {
+    const container = btn ? btn.closest('.immerse-hover-btn-container') : null;
+    return container ? container.parentElement : null;
+  }
+
+  /**
    * Centralized delegated hover detection ensuring the button appears
    * whenever the user hovers anywhere within a legitimate post grid tile or feed card.
    */
@@ -33,7 +44,7 @@ export class HoverButtonManager {
       if (!settings.enabled) return;
 
       const target = e.target;
-      if (!target) return;
+      if (!target || !target.closest) return;
 
       // Strictly match photo post grid links or post articles (never reels, hovercards, avatars, or dialogs)
       const tile = target.closest('a[href*="/p/"]') ||
@@ -41,23 +52,23 @@ export class HoverButtonManager {
 
       if (tile && !isLegitimatePhotoPost(tile)) return;
 
-      // In feed posts: only activate when cursor is hovering within the photo/media area,
-      // strictly ignoring post header (avatar/author/3-dot menu), comments, and action buttons
-      if (tile && tile.tagName === 'ARTICLE') {
-        const inHeaderOrMenu = target.closest('header, section, form, [role="menu"], [role="button"]');
-        if (inHeaderOrMenu && !target.closest('.immerse-hover-btn-container')) {
-          if (this.activeButton) {
-            this.activeButton.classList.remove('immerse-visible');
-            this.activeButton = null;
-          }
-          return;
-        }
-      }
-
       let btn = tile ? this.tileToButtonMap.get(tile) : null;
-      if (!btn && target) {
+      if (!btn) {
         const media = findPostMediaContainer(target);
         if (media) btn = this.tileToButtonMap.get(media);
+      }
+
+      // Only activate while the cursor is over the photo/media area the button lives in,
+      // ignoring the post header (avatar/author/3-dot menu), caption, comments and action bar.
+      // Instagram wraps the whole feed in a <section> and the media in [role="button"],
+      // so ancestor-selector checks cannot tell those areas apart; containment can.
+      const host = this._getButtonHost(btn);
+      if (btn && host && !host.contains(target)) {
+        if (this.activeButton === btn) {
+          btn.classList.remove('immerse-visible');
+          this.activeButton = null;
+        }
+        return;
       }
 
       if (btn) {
@@ -76,18 +87,18 @@ export class HoverButtonManager {
 
     document.addEventListener('pointerout', (e) => {
       const target = e.target;
-      if (!target) return;
+      if (!target || !target.closest) return;
 
       const tile = target.closest('a[href*="/p/"]') ||
                    target.closest('article');
 
       if (tile && this.tileToButtonMap.has(tile)) {
+        const btn = this.tileToButtonMap.get(tile);
+        const host = this._getButtonHost(btn) || tile;
         const related = e.relatedTarget;
-        const isStillInTile = related && tile.contains(related);
-        const enteredHeaderInArticle = isStillInTile && tile.tagName === 'ARTICLE' && related.closest && related.closest('header, section, form, [role="menu"]');
+        const isStillInMedia = !!related && host.contains(related);
 
-        if (!isStillInTile || enteredHeaderInArticle) {
-          const btn = this.tileToButtonMap.get(tile);
+        if (!isStillInMedia) {
           if (hideTimer) clearTimeout(hideTimer);
           hideTimer = setTimeout(() => {
             btn.classList.remove('immerse-visible');
