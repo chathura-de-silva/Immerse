@@ -16,8 +16,28 @@ const dom = {
   toggleBadge: document.getElementById('toggle-badge'),
   togglePostInfo: document.getElementById('toggle-post-info'),
   toggleZoom: document.getElementById('toggle-zoom'),
+  masterStatus: document.getElementById('master-status'),
+  versionTag: document.getElementById('version-tag'),
   transitionRadios: document.querySelectorAll('input[name="transitionStyle"]')
 };
+
+/**
+ * Reflects the master switch in the popup: status line and dimmed settings while off.
+ *
+ * @param {boolean} enabled
+ */
+function applyEnabledState(enabled) {
+  document.body.classList.toggle('is-disabled', !enabled);
+  dom.masterStatus.textContent = enabled ? 'On · ready on Instagram' : 'Off · paused';
+}
+
+/**
+ * Shows the extension version from the manifest, so releases only bump it there.
+ */
+function showVersion() {
+  const version = typeof chrome !== 'undefined' && chrome.runtime?.getManifest?.().version;
+  dom.versionTag.textContent = version ? `v${version}` : '';
+}
 
 async function getStorageArea() {
   if (typeof chrome !== 'undefined' && chrome.storage) {
@@ -33,6 +53,7 @@ async function loadSettings() {
     const settings = { ...DEFAULT_SETTINGS, ...stored };
 
     dom.toggleEnabled.checked = settings.enabled;
+    applyEnabledState(settings.enabled);
     dom.toggleBadge.checked = settings.showResolutionBadge;
     dom.togglePostInfo.checked = settings.showPostInfo;
     dom.toggleZoom.checked = settings.wheelZoom;
@@ -77,6 +98,7 @@ async function saveSetting(key, value) {
 
 function bindEvents() {
   dom.toggleEnabled.addEventListener('change', async (e) => {
+    applyEnabledState(e.target.checked);
     await saveSetting('enabled', e.target.checked);
   });
 
@@ -109,10 +131,14 @@ function bindTabs() {
   tabBtns.forEach(btn => {
     btn.addEventListener('click', () => {
       const targetId = btn.getAttribute('data-tab');
-      tabBtns.forEach(b => b.classList.remove('active'));
+      tabBtns.forEach(b => {
+        b.classList.remove('active');
+        b.setAttribute('aria-selected', 'false');
+      });
       tabPanes.forEach(p => p.classList.remove('active'));
 
       btn.classList.add('active');
+      btn.setAttribute('aria-selected', 'true');
       const targetPane = document.getElementById(`pane-${targetId}`);
       if (targetPane) {
         targetPane.classList.add('active');
@@ -122,6 +148,7 @@ function bindTabs() {
 }
 
 document.addEventListener('DOMContentLoaded', async () => {
+  showVersion();
   await loadSettings();
   bindEvents();
   bindTabs();
