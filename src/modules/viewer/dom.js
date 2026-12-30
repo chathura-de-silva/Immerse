@@ -1,4 +1,5 @@
 import { createElement } from '../../utils/dom-helpers.js';
+import { createPostInfoDom } from './post-info.js';
 
 export function createOverlayDom(overlay) {
   // Overlay Root
@@ -173,7 +174,10 @@ export function createOverlayDom(overlay) {
 
   carouselCtrl.append(prevSlideBtn, dotsContainer, carouselLabel, nextSlideBtn);
   stage.append(prevPostBtn, imgWrapper, nextPostBtn, carouselCtrl);
-  root.append(backdrop, header, stage);
+  // Post details strip (author, time, caption) for feed posts
+  const postInfo = createPostInfoDom();
+
+  root.append(backdrop, header, stage, postInfo.root);
 
   // Copyright protection: block context menus, drag-and-drop, and selection
   root.addEventListener('contextmenu', (e) => {
@@ -207,6 +211,7 @@ export function createOverlayDom(overlay) {
     prevSlideBtn,
     nextSlideBtn,
     dotsContainer,
-    carouselLabel
+    carouselLabel,
+    postInfo
   };
 }

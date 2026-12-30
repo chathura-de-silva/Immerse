@@ -6,6 +6,7 @@
 const DEFAULT_SETTINGS = {
   enabled: true,
   showResolutionBadge: false,
+  showPostInfo: true,
   wheelZoom: true,
   transitionStyle: 'parallax'
 };
@@ -13,6 +14,7 @@ const DEFAULT_SETTINGS = {
 const dom = {
   toggleEnabled: document.getElementById('toggle-enabled'),
   toggleBadge: document.getElementById('toggle-badge'),
+  togglePostInfo: document.getElementById('toggle-post-info'),
   toggleZoom: document.getElementById('toggle-zoom'),
   transitionRadios: document.querySelectorAll('input[name="transitionStyle"]')
 };
@@ -32,6 +34,7 @@ async function loadSettings() {
 
     dom.toggleEnabled.checked = settings.enabled;
     dom.toggleBadge.checked = settings.showResolutionBadge;
+    dom.togglePostInfo.checked = settings.showPostInfo;
     dom.toggleZoom.checked = settings.wheelZoom;
 
     dom.transitionRadios.forEach(radio => {
@@ -79,6 +82,10 @@ function bindEvents() {
 
   dom.toggleBadge.addEventListener('change', async (e) => {
     await saveSetting('showResolutionBadge', e.target.checked);
+  });
+
+  dom.togglePostInfo.addEventListener('change', async (e) => {
+    await saveSetting('showPostInfo', e.target.checked);
   });
 
   dom.toggleZoom.addEventListener('change', async (e) => {

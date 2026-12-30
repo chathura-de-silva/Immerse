@@ -6,6 +6,7 @@
 export const DEFAULT_SETTINGS = Object.freeze({
   enabled: true,
   showResolutionBadge: false,
+  showPostInfo: true,
   wheelZoom: true,
   transitionStyle: 'parallax', // 'parallax' | 'flat'
   autoMaxRes: true
