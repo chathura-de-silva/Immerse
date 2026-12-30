@@ -1,6 +1,6 @@
 {
   "name": "immerse-instagram-hd",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "High-resolution fullscreen viewer and simulated large-screen overlay for Instagram",
   "main": "src/content.js",
   "type": "module",
