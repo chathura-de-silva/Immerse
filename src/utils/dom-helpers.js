@@ -269,6 +269,43 @@ export function findPostMediaContainer(element) {
   return element.parentElement || element;
 }
 
+function isInlineDisplay(display) {
+  return !display || display.startsWith('inline') || display === 'contents';
+}
+
+/**
+ * Resolves the element to mount an absolutely positioned overlay (the hover button) into,
+ * at or below `container` and above `img`.
+ *
+ * An inline element is never used or repositioned. An absolutely positioned descendant of a
+ * positioned inline box is laid out against that box's line boxes, not the block content it
+ * wraps. On the profile grid the tile is an inline <a> around block wrappers, so making it
+ * `position: relative` collapsed that box to the tile's top edge. That pushed the button
+ * outside its tile (over the neighbouring post) and cut Instagram's own centered like/comment
+ * overlay in half.
+ *
+ * @param {HTMLElement} container The tile or media container the button belongs to.
+ * @param {HTMLElement} img The post image inside it.
+ * @param {(el: Element) => CSSStyleDeclaration} [getStyle]
+ * @returns {HTMLElement|null} The container itself when it is block-level. Otherwise the
+ *   outermost already-positioned block wrapper of the image, else the outermost block wrapper,
+ *   else null.
+ */
+export function findOverlayMount(container, img, getStyle = (el) => window.getComputedStyle(el)) {
+  if (!container) return null;
+  if (!isInlineDisplay(getStyle(container).display)) return container;
+
+  let positioned = null;
+  let block = null;
+  for (let el = img ? img.parentElement : null; el && el !== container; el = el.parentElement) {
+    const style = getStyle(el);
+    if (isInlineDisplay(style.display)) continue;
+    block = el;
+    if (style.position !== 'static') positioned = el;
+  }
+  return positioned || block;
+}
+
 /**
  * Finds Instagram's native carousel "Next" button in the post container.
  *
