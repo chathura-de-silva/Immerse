@@ -4,7 +4,7 @@
  * and activates whenever the cursor hovers ANYWHERE on the image tile in the grid or feed.
  */
 
-import { createElement, isLegitimatePostImage, findPostMediaContainer, isLegitimatePhotoPost } from '../utils/dom-helpers.js';
+import { createElement, isLegitimatePostImage, findPostMediaContainer, findOverlayMount, isLegitimatePhotoPost } from '../utils/dom-helpers.js';
 
 export class HoverButtonManager {
   /**
@@ -16,20 +16,22 @@ export class HoverButtonManager {
     this.onTrigger = onTrigger;
     this.getSettings = getSettings;
     this.tileToButtonMap = new Map();
+    /** @type {WeakMap<HTMLElement, HTMLElement>} button -> area whose hover shows it */
+    this.buttonHosts = new WeakMap();
     this.activeButton = null;
 
     this._initDelegatedHover();
   }
 
   /**
-   * Returns the media container a hover button was mounted into.
+   * Returns the area whose hover shows a button: the feed post's media box or the whole grid tile.
+   * This can be an ancestor of where the button is mounted (see findOverlayMount).
    *
    * @param {HTMLElement} btn
    * @returns {HTMLElement|null}
    */
   _getButtonHost(btn) {
-    const container = btn ? btn.closest('.immerse-hover-btn-container') : null;
-    return container ? container.parentElement : null;
+    return btn ? this.buttonHosts.get(btn) || null : null;
   }
 
   /**
@@ -128,10 +130,13 @@ export class HoverButtonManager {
     // Position specifically inside the media/photo container, NOT over the article header/3-dot menu
     const mediaContainer = findPostMediaContainer(imgElement);
 
-    // Ensure media container has relative positioning context for placement
-    const mediaStyle = window.getComputedStyle(mediaContainer);
-    if (mediaStyle.position === 'static') {
-      mediaContainer.style.position = 'relative';
+    // Mount into a block-level box: never into (or repositioning) an inline element such as the
+    // profile grid's <a>, which would misplace the button and Instagram's own hover overlay.
+    const mount = findOverlayMount(mediaContainer, imgElement);
+    if (!mount) return;
+
+    if (window.getComputedStyle(mount).position === 'static') {
+      mount.style.position = 'relative';
     }
 
     // Build modern frosted glass button container
@@ -166,12 +171,13 @@ export class HoverButtonManager {
     });
 
     btnContainer.appendChild(btn);
+    this.buttonHosts.set(btn, mediaContainer);
     this.tileToButtonMap.set(tile, btn);
     if (mediaContainer !== tile) {
       this.tileToButtonMap.set(mediaContainer, btn);
     }
 
-    mediaContainer.appendChild(btnContainer);
+    mount.appendChild(btnContainer);
   }
 
   /**

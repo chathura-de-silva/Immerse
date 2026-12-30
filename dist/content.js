@@ -229,6 +229,22 @@
     }
     return element.parentElement || element;
   }
+  function isInlineDisplay(display) {
+    return !display || display.startsWith("inline") || display === "contents";
+  }
+  function findOverlayMount(container, img, getStyle = (el) => window.getComputedStyle(el)) {
+    if (!container) return null;
+    if (!isInlineDisplay(getStyle(container).display)) return container;
+    let positioned = null;
+    let block = null;
+    for (let el = img ? img.parentElement : null; el && el !== container; el = el.parentElement) {
+      const style = getStyle(el);
+      if (isInlineDisplay(style.display)) continue;
+      block = el;
+      if (style.position !== "static") positioned = el;
+    }
+    return positioned || block;
+  }
   function findNativeCarouselNextButton(postContainer) {
     if (!postContainer) return null;
     const labelMatches = postContainer.querySelectorAll(
@@ -2004,18 +2020,19 @@
       this.onTrigger = onTrigger;
       this.getSettings = getSettings;
       this.tileToButtonMap = /* @__PURE__ */ new Map();
+      this.buttonHosts = /* @__PURE__ */ new WeakMap();
       this.activeButton = null;
       this._initDelegatedHover();
     }
     /**
-     * Returns the media container a hover button was mounted into.
+     * Returns the area whose hover shows a button: the feed post's media box or the whole grid tile.
+     * This can be an ancestor of where the button is mounted (see findOverlayMount).
      *
      * @param {HTMLElement} btn
      * @returns {HTMLElement|null}
      */
     _getButtonHost(btn) {
-      const container = btn ? btn.closest(".immerse-hover-btn-container") : null;
-      return container ? container.parentElement : null;
+      return btn ? this.buttonHosts.get(btn) || null : null;
     }
     /**
      * Centralized delegated hover detection ensuring the button appears
@@ -2085,9 +2102,10 @@
       const tile = imgElement.closest('a[href*="/p/"]') || imgElement.closest("article") || container;
       if (!tile || !isLegitimatePhotoPost(tile) || this.tileToButtonMap.has(tile)) return;
       const mediaContainer = findPostMediaContainer(imgElement);
-      const mediaStyle = window.getComputedStyle(mediaContainer);
-      if (mediaStyle.position === "static") {
-        mediaContainer.style.position = "relative";
+      const mount = findOverlayMount(mediaContainer, imgElement);
+      if (!mount) return;
+      if (window.getComputedStyle(mount).position === "static") {
+        mount.style.position = "relative";
       }
       const btnContainer = createElement("div", {
         className: "immerse-hover-btn-container"
@@ -2115,11 +2133,12 @@
         this.onTrigger(imgElement, tile);
       });
       btnContainer.appendChild(btn);
+      this.buttonHosts.set(btn, mediaContainer);
       this.tileToButtonMap.set(tile, btn);
       if (mediaContainer !== tile) {
         this.tileToButtonMap.set(mediaContainer, btn);
       }
-      mediaContainer.appendChild(btnContainer);
+      mount.appendChild(btnContainer);
     }
     /**
      * Hides all active hover buttons immediately.
