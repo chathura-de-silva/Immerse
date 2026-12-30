@@ -1787,6 +1787,16 @@
       this._initDelegatedHover();
     }
     /**
+     * Returns the media container a hover button was mounted into.
+     *
+     * @param {HTMLElement} btn
+     * @returns {HTMLElement|null}
+     */
+    _getButtonHost(btn) {
+      const container = btn ? btn.closest(".immerse-hover-btn-container") : null;
+      return container ? container.parentElement : null;
+    }
+    /**
      * Centralized delegated hover detection ensuring the button appears
      * whenever the user hovers anywhere within a legitimate post grid tile or feed card.
      */
@@ -1796,23 +1806,21 @@
         const settings = this.getSettings ? this.getSettings() : { enabled: true };
         if (!settings.enabled) return;
         const target = e.target;
-        if (!target) return;
+        if (!target || !target.closest) return;
         const tile = target.closest('a[href*="/p/"]') || target.closest("article");
         if (tile && !isLegitimatePhotoPost(tile)) return;
-        if (tile && tile.tagName === "ARTICLE") {
-          const inHeaderOrMenu = target.closest('header, section, form, [role="menu"], [role="button"]');
-          if (inHeaderOrMenu && !target.closest(".immerse-hover-btn-container")) {
-            if (this.activeButton) {
-              this.activeButton.classList.remove("immerse-visible");
-              this.activeButton = null;
-            }
-            return;
-          }
-        }
         let btn = tile ? this.tileToButtonMap.get(tile) : null;
-        if (!btn && target) {
+        if (!btn) {
           const media = findPostMediaContainer(target);
           if (media) btn = this.tileToButtonMap.get(media);
+        }
+        const host = this._getButtonHost(btn);
+        if (btn && host && !host.contains(target)) {
+          if (this.activeButton === btn) {
+            btn.classList.remove("immerse-visible");
+            this.activeButton = null;
+          }
+          return;
         }
         if (btn) {
           if (hideTimer) {
@@ -1828,14 +1836,14 @@
       }, { passive: true });
       document.addEventListener("pointerout", (e) => {
         const target = e.target;
-        if (!target) return;
+        if (!target || !target.closest) return;
         const tile = target.closest('a[href*="/p/"]') || target.closest("article");
         if (tile && this.tileToButtonMap.has(tile)) {
+          const btn = this.tileToButtonMap.get(tile);
+          const host = this._getButtonHost(btn) || tile;
           const related = e.relatedTarget;
-          const isStillInTile = related && tile.contains(related);
-          const enteredHeaderInArticle = isStillInTile && tile.tagName === "ARTICLE" && related.closest && related.closest('header, section, form, [role="menu"]');
-          if (!isStillInTile || enteredHeaderInArticle) {
-            const btn = this.tileToButtonMap.get(tile);
+          const isStillInMedia = !!related && host.contains(related);
+          if (!isStillInMedia) {
             if (hideTimer) clearTimeout(hideTimer);
             hideTimer = setTimeout(() => {
               btn.classList.remove("immerse-visible");
